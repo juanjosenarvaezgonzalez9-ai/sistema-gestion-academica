@@ -2,6 +2,7 @@ from typing import Optional
 
 from interfaces.repositorios import IRepositorio
 from modelos.aprendiz import Aprendiz
+from modelos.curso import Curso
 from modelos.persona import Persona
 from modelos.profesor import Profesor
 
@@ -11,9 +12,11 @@ class GestionAcademica:
         self,
         repo_profesores: IRepositorio[Profesor],
         repo_aprendices: IRepositorio[Aprendiz],
+        repo_cursos: IRepositorio[Curso],
     ) -> None:
         self.__repo_profesores: IRepositorio[Profesor] = repo_profesores
         self.__repo_aprendices: IRepositorio[Aprendiz] = repo_aprendices
+        self.__repo_cursos: IRepositorio[Curso] = repo_cursos
 
     def registrar_profesor(self, profesor: Profesor) -> Profesor:
         if not isinstance(profesor, Profesor):
@@ -67,3 +70,76 @@ class GestionAcademica:
         personas.extend(self.__repo_profesores.listar_todos())
         personas.extend(self.__repo_aprendices.listar_todos())
         return personas
+
+    def registrar_curso(self, curso: Curso) -> Curso:
+        if not isinstance(curso, Curso):
+            raise TypeError("Se esperaba una instancia de Curso.")
+
+        codigo_normalizado = curso.codigo.casefold()
+        for existente in self.__repo_cursos.listar_todos():
+            if existente.codigo.casefold() == codigo_normalizado:
+                raise ValueError(
+                    f"Ya existe un curso registrado con el código '{curso.codigo}'."
+                )
+
+        if curso.profesor is not None and not self.__repo_profesores.existe(
+            curso.profesor.documento
+        ):
+            raise ValueError(
+                f"El profesor con documento '{curso.profesor.documento}' no está registrado."
+            )
+
+        self.__repo_cursos.guardar(curso.codigo, curso)
+        return curso
+
+    def listar_cursos(self) -> list[Curso]:
+        return self.__repo_cursos.listar_todos()
+
+    def buscar_curso_por_codigo(self, codigo: str) -> Optional[Curso]:
+        if not isinstance(codigo, str) or not codigo.strip():
+            raise ValueError("El código de búsqueda debe ser una cadena no vacía.")
+
+        codigo_limpio = codigo.strip()
+        curso = self.__repo_cursos.obtener_por_id(codigo_limpio)
+        if curso is not None:
+            return curso
+
+        codigo_normalizado = codigo_limpio.casefold()
+        for existente in self.__repo_cursos.listar_todos():
+            if existente.codigo.casefold() == codigo_normalizado:
+                return existente
+        return None
+
+    def asignar_profesor_a_curso(
+        self,
+        codigo_curso: str,
+        documento_profesor: str,
+    ) -> Curso:
+        curso = self.buscar_curso_por_codigo(codigo_curso)
+        if curso is None:
+            raise ValueError(
+                f"No existe un curso registrado con el código '{codigo_curso.strip()}'."
+            )
+
+        profesor = self.buscar_profesor_por_documento(documento_profesor)
+        if profesor is None:
+            raise ValueError(
+                f"No existe un profesor registrado con el documento '{documento_profesor.strip()}'."
+            )
+
+        curso.asignar_profesor(profesor)
+        self.__repo_cursos.actualizar(curso.codigo, curso)
+        return curso
+
+    def obtener_cursos_de_profesor(self, documento_profesor: str) -> list[Curso]:
+        profesor = self.buscar_profesor_por_documento(documento_profesor)
+        if profesor is None:
+            raise ValueError(
+                f"No existe un profesor registrado con el documento '{documento_profesor.strip()}'."
+            )
+
+        return [
+            curso
+            for curso in self.__repo_cursos.listar_todos()
+            if curso.profesor is not None and curso.profesor.documento == profesor.documento
+        ]
