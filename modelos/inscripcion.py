@@ -2,6 +2,7 @@ from datetime import date, datetime
 from typing import Optional
 
 from modelos.aprendiz import Aprendiz
+from modelos.calificacion import Calificacion
 from modelos.curso import Curso
 
 
@@ -24,6 +25,7 @@ class Inscripcion:
         self.__curso: Curso = curso
         self.__fecha_inscripcion: str = ""
         self.__estado: str = ""
+        self.__calificaciones: list[Calificacion] = []
 
         self.fecha_inscripcion = (
             date.today().isoformat() if fecha_inscripcion is None else fecha_inscripcion
@@ -81,6 +83,41 @@ class Inscripcion:
             estados = ", ".join(self.ESTADOS_VALIDOS)
             raise ValueError(f"El estado debe ser uno de los siguientes: {estados}.")
         self.__estado = valor.strip()
+
+    @property
+    def calificaciones(self) -> list[Calificacion]:
+        return list(self.__calificaciones)
+
+    def agregar_calificacion(self, calificacion: Calificacion) -> None:
+        if not isinstance(calificacion, Calificacion):
+            raise TypeError("Se esperaba una instancia de Calificacion.")
+        if calificacion.documento_aprendiz != self.__aprendiz.documento:
+            raise ValueError(
+                "El documento de la calificación no coincide con el aprendiz inscrito."
+            )
+        if calificacion.codigo_curso.casefold() != self.__curso.codigo.casefold():
+            raise ValueError(
+                "El código de curso de la calificación no coincide con el curso inscrito."
+            )
+        self.__calificaciones.append(calificacion)
+
+    def modificar_calificacion(
+        self,
+        indice: int,
+        nuevo_valor: float,
+        nueva_descripcion: Optional[str] = None,
+    ) -> Calificacion:
+        if isinstance(indice, bool) or not isinstance(indice, int):
+            raise TypeError("El índice de la calificación debe ser un número entero.")
+        if indice < 0 or indice >= len(self.__calificaciones):
+            raise IndexError(
+                f"Índice fuera de rango. Existen {len(self.__calificaciones)} calificaciones."
+            )
+        calificacion = self.__calificaciones[indice]
+        calificacion.valor = nuevo_valor
+        if nueva_descripcion is not None:
+            calificacion.descripcion = nueva_descripcion
+        return calificacion
 
     def mostrar_informacion(self) -> str:
         return (
