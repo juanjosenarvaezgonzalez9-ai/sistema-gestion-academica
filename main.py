@@ -1,6 +1,7 @@
 from infraestructura.repositorio_memoria import RepositorioMemoria
 from modelos.aprendiz import Aprendiz
 from modelos.curso import Curso
+from modelos.inscripcion import Inscripcion
 from modelos.modalidad import (
     FormacionComplementaria,
     FormacionTitulada,
@@ -14,10 +15,12 @@ def crear_gestion_academica() -> GestionAcademica:
     repo_profesores = RepositorioMemoria[Profesor]()
     repo_aprendices = RepositorioMemoria[Aprendiz]()
     repo_cursos = RepositorioMemoria[Curso]()
+    repo_inscripciones = RepositorioMemoria[Inscripcion]()
     return GestionAcademica(
         repo_profesores=repo_profesores,
         repo_aprendices=repo_aprendices,
         repo_cursos=repo_cursos,
+        repo_inscripciones=repo_inscripciones,
     )
 
 
@@ -220,6 +223,52 @@ def _listar_cursos_de_profesor(servicio: GestionAcademica) -> None:
         print(f"{indice}. {curso.mostrar_informacion()}")
 
 
+def _inscribir_aprendiz_en_curso(servicio: GestionAcademica) -> None:
+    print("\n--- Inscribir Aprendiz en Curso ---")
+    documento_aprendiz = input("Documento del aprendiz: ")
+    codigo_curso = input("Código del curso: ")
+
+    try:
+        inscripcion = servicio.inscribir_aprendiz(documento_aprendiz, codigo_curso)
+        print(f"Inscripción registrada exitosamente: {inscripcion.mostrar_informacion()}")
+    except (ValueError, TypeError) as error:
+        print(f"No se pudo realizar la inscripción: {error}")
+
+
+def _consultar_cursos_de_aprendiz(servicio: GestionAcademica) -> None:
+    print("\n--- Cursos de un Aprendiz ---")
+    documento_aprendiz = input("Ingrese el documento del aprendiz: ")
+    try:
+        cursos = servicio.obtener_cursos_de_aprendiz(documento_aprendiz)
+    except ValueError as error:
+        print(f"Error de consulta: {error}")
+        return
+
+    if not cursos:
+        print("El aprendiz no está inscrito en ningún curso.")
+        return
+
+    for indice, curso in enumerate(cursos, start=1):
+        print(f"{indice}. {curso.mostrar_informacion()}")
+
+
+def _consultar_aprendices_de_curso(servicio: GestionAcademica) -> None:
+    print("\n--- Aprendices Inscritos en un Curso ---")
+    codigo_curso = input("Ingrese el código del curso: ")
+    try:
+        aprendices = servicio.obtener_aprendices_de_curso(codigo_curso)
+    except ValueError as error:
+        print(f"Error de consulta: {error}")
+        return
+
+    if not aprendices:
+        print("El curso no tiene aprendices inscritos.")
+        return
+
+    for indice, aprendiz in enumerate(aprendices, start=1):
+        print(f"{indice}. {aprendiz.mostrar_informacion()}")
+
+
 def _listar_personas_sistema(servicio: GestionAcademica) -> None:
     print("\n--- Todas las Personas del Sistema ---")
     personas = servicio.listar_personas_sistema()
@@ -303,13 +352,36 @@ def mostrar_menu_cursos(servicio: GestionAcademica) -> None:
             print("Opción inválida. Intente nuevamente.")
 
 
+def mostrar_menu_inscripciones(servicio: GestionAcademica) -> None:
+    while True:
+        print("\n=== Gestión de Inscripciones ===")
+        print("1. Inscribir aprendiz en curso")
+        print("2. Consultar cursos de un aprendiz")
+        print("3. Consultar aprendices inscritos en un curso")
+        print("0. Volver al menú principal")
+
+        opcion = input("Seleccione una opción: ").strip()
+
+        if opcion == "1":
+            _inscribir_aprendiz_en_curso(servicio)
+        elif opcion == "2":
+            _consultar_cursos_de_aprendiz(servicio)
+        elif opcion == "3":
+            _consultar_aprendices_de_curso(servicio)
+        elif opcion == "0":
+            break
+        else:
+            print("Opción inválida. Intente nuevamente.")
+
+
 def mostrar_menu_principal(servicio: GestionAcademica) -> None:
     while True:
         print("\n=== Sistema de Gestión Académica ===")
         print("1. Gestión de Profesores")
         print("2. Gestión de Aprendices")
         print("3. Gestión de Cursos")
-        print("4. Listar todas las personas del sistema")
+        print("4. Gestión de Inscripciones")
+        print("5. Listar todas las personas del sistema")
         print("0. Salir")
 
         opcion = input("Seleccione una opción: ").strip()
@@ -321,6 +393,8 @@ def mostrar_menu_principal(servicio: GestionAcademica) -> None:
         elif opcion == "3":
             mostrar_menu_cursos(servicio)
         elif opcion == "4":
+            mostrar_menu_inscripciones(servicio)
+        elif opcion == "5":
             _listar_personas_sistema(servicio)
         elif opcion == "0":
             print("Saliendo del sistema. ¡Hasta pronto!")
