@@ -82,16 +82,15 @@ python -m unittest discover -s tests -v
 - **ISP (Segregación de Interfaces):** En `interfaces/repositorios.py` se separó la lectura (`IRepositorioLectura`) de la escritura (`IRepositorioEscritura`), y `IRepositorio` las une cuando hace falta CRUD completo. Evaluación (`IEvaluador`) y reportes (`IGeneradorInforme`) también tienen interfaces pequeñas e independientes.
 - **DIP (Inversión de Dependencias):** `GestionAcademica` no crea repositorios ni servicios concretos por dentro; los recibe en el constructor a través de sus interfaces (`IRepositorio`, `IEvaluador` e `IGeneradorInforme`), inyectados desde `crear_gestion_academica()` en `main.py`.
 
-## Documentación técnica — Fase 1: Análisis y diseño de base de datos
+## Documentación de la Fase 1 (Análisis y diseño de base de datos)
 
-La carpeta [`docs/fase1/`](docs/fase1/) contiene el análisis del aplicativo actual y el diseño de la base de datos relacional en **PostgreSQL** que soportará la futura migración a persistencia permanente y API REST:
+En [`docs/fase1/`](docs/fase1/) documentamos el análisis del aplicativo actual y el diseño de la base de datos en **PostgreSQL** que vamos a usar al migrar a persistencia permanente y API REST:
 
-1. [01. Análisis del sistema actual](docs/fase1/01-analisis-sistema-actual.md) — Inventario de clases, atributos, métodos, aplicación de POO y SOLID, almacenamiento en memoria, operaciones y brechas.
-2. [02. Modelo conceptual y MER](docs/fase1/02-modelo-conceptual-y-mer.md) — Entidades, relaciones, cardinalidades (resolución N:M mediante `Inscripcion`) y diagrama MER en Mermaid.
-   - Diagrama exportable para [dbdiagram.io](https://dbdiagram.io): [`diagrama-mer.dbml`](docs/fase1/diagrama-mer.dbml).
-3. [03. Modelo relacional y diccionario de datos](docs/fase1/03-modelo-relacional-y-diccionario.md) — Esquema SQL en PostgreSQL, reglas `ON DELETE` / `ON UPDATE` y diccionario completo de todas las tablas.
-4. [04. Análisis de normalización](docs/fase1/04-normalizacion.md) — Aplicación de 1FN, 2FN y 3FN con ejemplos concretos de anomalías evitadas.
-5. [05. Decisiones de diseño y selección del SGBD](docs/fase1/05-decisiones-de-diseno-y-sgbd.md) — Justificación de PostgreSQL y decisiones clave de arquitectura de datos.
+1. [01. Análisis del sistema actual](docs/fase1/01-analisis-sistema-actual.md) — Clases actuales, atributos, métodos, POO/SOLID, manejo en memoria, operaciones de usuario y limitaciones para la migración.
+2. [02. Modelo conceptual y MER](docs/fase1/02-modelo-conceptual-y-mer.md) — Las 7 entidades del modelo, relaciones, cardinalidades (resolviendo la relación N:M entre `Aprendiz` y `Curso` con `Inscripcion`) y diagrama MER en Mermaid. También dejamos el código fuente del diagrama en [`diagrama-mer.dbml`](docs/fase1/diagrama-mer.dbml) para `dbdiagram.io`.
+3. [03. Modelo relacional y diccionario de datos](docs/fase1/03-modelo-relacional-y-diccionario.md) — Tablas en PostgreSQL, tipos de datos, restricciones, reglas `ON DELETE` / `ON UPDATE` y diccionario completo de columnas.
+4. [04. Normalización](docs/fase1/04-normalizacion.md) — Aplicación de 1FN, 2FN y 3FN sobre nuestras tablas con ejemplos concretos de anomalías evitadas.
+5. [05. Elección del SGBD y decisiones de diseño](docs/fase1/05-decisiones-de-diseno-y-sgbd.md) — Por qué elegimos PostgreSQL y las decisiones principales detrás del esquema.
 
 ## Flujo de ramas (Git Flow)
 

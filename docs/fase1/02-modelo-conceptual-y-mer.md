@@ -1,128 +1,107 @@
-# 02. Modelo Conceptual y Modelo Entidad-Relación (MER)
+# 02. Modelo conceptual y Modelo Entidad-Relación (MER)
 
-## 1. Identificación de entidades a partir del sistema actual
+## Entidades identificadas
 
-A partir del análisis del código fuente en `modelos/`, `servicios/` y `main.py`, se identifican **siete (7) entidades principales** necesarias para representar de forma completa, normalizada y sin redundancias el dominio académico en una base de datos relacional:
+A partir de las clases y reglas que vimos en el código Python, definimos **7 entidades** para cubrir todo el funcionamiento del sistema sin duplicar información:
 
-| # | Entidad | Origen en el código Python | Justificación funcional en el modelo conceptual |
-| :-: | :--- | :--- | :--- |
-| 1 | **`Persona`** | `modelos/persona.py` (`Persona`) | Supertipo que centraliza la identidad civil y los atributos personales comunes (`documento`, `nombre`, `edad`). Evita duplicidad de datos personales cuando una persona interactúa con el sistema y garantiza la unicidad global del documento de identidad. |
-| 2 | **`Profesor`** | `modelos/profesor.py` (`Profesor`) | Especialización de `Persona` que almacena exclusivamente atributos docentes (`codigo`, `profesion`, `especialidad`). Permite asignar cursos y controlar la autorización en el Portal del Profesor. |
-| 3 | **`Aprendiz`** | `modelos/aprendiz.py` (`Aprendiz`) | Especialización de `Persona` que almacena la información de contacto del estudiante descompuesta en atributos atómicos (`correo_electronico`, `telefono`), habilitando su matrícula en múltiples cursos. |
-| 4 | **`Modalidad`** | `modelos/modalidad.py` (`ModalidadCurso`, `FormacionTitulada`, `FormacionComplementaria`) | Entidad catálogo que representa los tipos de formación de un curso (`codigo`, `nombre`, `descripcion`, `activa`). Permite incorporar nuevas modalidades (como Formación Dual o Virtual) insertando registros sin modificar la estructura de `Curso`, preservando el principio OCP en base de datos. |
-| 5 | **`Curso`** | `modelos/curso.py` (`Curso`) | Representa la oferta académica (`codigo`, `nombre`, `descripcion`, `duracion_horas`), vinculada obligatoriamente a una `Modalidad` y opcionalmente a un `Profesor` responsable. |
-| 6 | **`Inscripcion`** | `modelos/inscripcion.py` (`Inscripcion`) | Entidad asociativa que resuelve la relación muchos a muchos (`N:M`) entre `Aprendiz` y `Curso`. Registra la `fecha_inscripcion`, el `estado` (`Activa`, `Finalizada`, `Cancelada`) y garantiza que un aprendiz no se inscriba dos veces en el mismo curso. |
-| 7 | **`Calificacion`** | `modelos/calificacion.py` (`Calificacion`) | Entidad dependiente que registra cada evaluación individual (`descripcion`, `valor`, `fecha_registro`) asociada a una `Inscripcion` específica. Permite registrar 0, 3 o más notas y modificarlas de manera segura mediante un identificador único. |
+- **`Persona`**: reúne los datos básicos comunes (`documento`, `nombre` y `edad`). La separamos en su propia entidad para que cada documento exista una sola vez en todo el sistema, evitando el problema actual donde un profesor y un aprendiz podían duplicar el mismo documento en repositorios distintos.
+- **`Profesor`**: guarda únicamente lo propio del docente (`codigo`, `profesion` y `especialidad`) y se conecta 1 a 1 con `Persona`.
+- **`Aprendiz`**: también se conecta 1 a 1 con `Persona` y guarda los datos de contacto separados en `correo_electronico` y `telefono`, en lugar de tenerlos pegados en un solo campo como pasa ahora en `main.py`.
+- **`Modalidad`**: representa el catálogo de modalidades de los cursos (`Formación Titulada`, `Formación Complementaria`, etc.) con su `codigo`, `nombre`, `descripcion` y si está `activa`. Así podemos agregar nuevas modalidades insertando una fila en la tabla sin cambiar la estructura de `Curso`.
+- **`Curso`**: almacena `codigo`, `nombre`, `descripcion` y `duracion_horas`, asociado obligatoriamente a una `Modalidad` y de forma opcional a un `Profesor`.
+- **`Inscripcion`**: resuelve la relación muchos a muchos entre `Aprendiz` y `Curso`. Guarda `fecha_inscripcion` y `estado` (`Activa`, `Finalizada` o `Cancelada`) y bloquea que un aprendiz se inscriba dos veces al mismo curso.
+- **`Calificacion`**: almacena cada evaluación individual (`descripcion`, `valor` entre `0.00` y `5.00` y `fecha_registro`) asociada a una `Inscripcion`.
 
-### Entidades descartadas intencionalmente en esta fase
+### Qué dejamos fuera a propósito
 
-- **`ResultadoEvaluacion` / `RendimientoAcademico`:** en el código Python (`interfaces/evaluacion.py`, `servicios/evaluador_academico.py`) el promedio, el cumplimiento del mínimo de 3 notas y el estado (`Pendiente`, `Aprobado`, `Reprobado`) son **valores derivados**. No se modelan como entidad ni como columnas almacenadas en `Inscripcion` para evitar redundancia e inconsistencias cuando se agregan o modifican calificaciones; se obtienen mediante consultas SQL agregadas y/o lógica de negocio en `EvaluadorAcademico`.
-- **`Usuario` / `Credencial` / `Rol`:** el aplicativo actual no implementa autenticación con contraseña ni gestión de sesiones (el Portal del Profesor valida el acceso por documento). No se introducen tablas especulativas fuera del alcance actual, dejando el esquema listo para extenderse en la fase de API REST si se requiere seguridad basada en tokens.
+No creamos una entidad ni columnas guardadas para el promedio o el estado académico (`Pendiente`, `Aprobado`, `Reprobado`), porque esos valores se calculan a partir de las notas registradas en `Calificacion`. Tampoco agregamos tablas de usuarios o contraseñas todavía, ya que el código actual no tiene login con credenciales; más adelante, cuando construyamos la API REST, se podrá sumar esa parte sin alterar estas 7 entidades.
 
----
+## Relaciones y cardinalidades
 
-## 2. Relaciones y cardinalidades
+El punto central del modelo es la relación **muchos a muchos (`N:M`)** entre `Aprendiz` y `Curso`: un aprendiz puede matricularse en varios cursos y un curso puede tener muchos aprendices. Como en una base de datos relacional no se puede crear una relación `N:M` directa, la resolvemos con la entidad intermedia **`Inscripcion`**, que parte el vínculo en dos relaciones `1:N` y asegura que la combinación `(id_aprendiz, id_curso)` no se repita.
 
-### 2.1. Resolución de la relación muchos a muchos (`N:M`)
+Las relaciones completas del modelo quedan así:
 
-En el dominio académico, un **`Aprendiz`** puede inscribirse en cero, uno o muchos **`Cursos`**, y un **`Curso`** puede tener cero, uno o muchos **`Aprendices`** inscritos:
+| Relación | Cardinalidad | Explicación |
+| :--- | :---: | :--- |
+| `Persona` — `Profesor` | `1 : 0..1` (1:1) | Una persona puede tener como máximo un perfil de profesor, y todo profesor corresponde a una sola persona. |
+| `Persona` — `Aprendiz` | `1 : 0..1` (1:1) | Una persona puede tener como máximo un perfil de aprendiz, y todo aprendiz corresponde a una sola persona. |
+| `Modalidad` — `Curso` | `1 : 0..N` (1:N) | Una modalidad agrupa cero o muchos cursos; cada curso tiene obligatoriamente una sola modalidad. |
+| `Profesor` — `Curso` | `0..1 : 0..N` (1:N) | Un profesor puede dictar cero o varios cursos; un curso puede crearse sin profesor asignado o tener uno solo. |
+| `Aprendiz` — `Inscripcion` | `1 : 0..N` (1:N) | Un aprendiz puede tener cero o muchas inscripciones; cada inscripción pertenece a un único aprendiz. |
+| `Curso` — `Inscripcion` | `1 : 0..N` (1:N) | Un curso puede recibir cero o muchas inscripciones; cada inscripción corresponde a un único curso. |
+| `Inscripcion` — `Calificacion` | `1 : 0..N` (1:N) | Una inscripción puede tener cero, una o varias notas (3 o más para definir aprobación); cada nota pertenece a una sola inscripción. |
 
-```text
-Aprendiz (0..N) ─────────── (0..N) Curso
-```
-
-En el modelo relacional, una relación `N:M` no puede implementarse directamente. Se resuelve descomponiéndola en dos relaciones `1:N` mediante la entidad asociativa **`Inscripcion`**, la cual además posee atributos propios del vínculo (`fecha_inscripcion` y `estado`) y una restricción de unicidad sobre el par `(id_aprendiz, id_curso)`:
-
-```text
-Aprendiz (1) ────── (0..N) Inscripcion (0..N) ────── (1) Curso
-```
-
-### 2.2. Matriz completa de relaciones y cardinalidades
-
-| Relación | Entidad origen | Entidad destino | Cardinalidad | Participación y regla de negocio |
-| :--- | :--- | :--- | :---: | :--- |
-| Especialización docente | `Persona` | `Profesor` | **1 : 0..1** (`1:1`) | Una persona puede tener como máximo un perfil de profesor; todo profesor corresponde obligatoriamente a exactamente una persona. |
-| Especialización estudiantil | `Persona` | `Aprendiz` | **1 : 0..1** (`1:1`) | Una persona puede tener como máximo un perfil de aprendiz; todo aprendiz corresponde obligatoriamente a exactamente una persona. |
-| Clasificación formativa | `Modalidad` | `Curso` | **1 : 0..N** (`1:N`) | Una modalidad puede clasificar cero, uno o muchos cursos; todo curso pertenece obligatoriamente a exactamente una modalidad. |
-| Asignación docente | `Profesor` | `Curso` | **0..1 : 0..N** (`1:N` opcional) | Un profesor puede dictar cero, uno o muchos cursos; un curso puede crearse sin profesor asignado (`id_profesor IS NULL`) o tener exactamente un profesor asignado. |
-| Matrícula del aprendiz | `Aprendiz` | `Inscripcion` | **1 : 0..N** (`1:N`) | Un aprendiz puede registrar cero, una o muchas inscripciones; cada inscripción pertenece obligatoriamente a exactamente un aprendiz. |
-| Matrícula en curso | `Curso` | `Inscripcion` | **1 : 0..N** (`1:N`) | Un curso puede recibir cero, una o muchas inscripciones; cada inscripción corresponde obligatoriamente a exactamente un curso. El par `(id_aprendiz, id_curso)` es único. |
-| Registro evaluativo | `Inscripcion` | `Calificacion` | **1 : 0..N** (`1:N`) | Una inscripción puede acumular cero, una o muchas calificaciones (3 o más para evaluación definitiva); cada calificación pertenece obligatoriamente a exactamente una inscripción. |
-
----
-
-## 3. Diagrama Entidad-Relación (MER) en Mermaid
-
-> Nota: Para exportar una versión visual en PNG/SVG mediante [dbdiagram.io](https://dbdiagram.io), se incluye también el archivo equivalente [`diagrama-mer.dbml`](./diagrama-mer.dbml).
+## Diagrama Entidad-Relación (MER)
 
 ```mermaid
 erDiagram
     PERSONA {
-        serial id_persona PK "Identificador unico de persona"
+        serial id_persona PK "ID unico de persona"
         varchar documento UK "Documento de identidad, max 30, NOT NULL"
         varchar nombre "Nombre completo, max 150, NOT NULL"
         smallint edad "Edad entre 1 y 120, NOT NULL"
-        timestamp creado_en "Fecha de creacion, DEFAULT CURRENT_TIMESTAMP"
-        timestamp actualizado_en "Ultima actualizacion, DEFAULT CURRENT_TIMESTAMP"
+        timestamp creado_en "Fecha de creacion"
+        timestamp actualizado_en "Ultima actualizacion"
     }
 
     PROFESOR {
-        serial id_profesor PK "Identificador unico de profesor"
+        serial id_profesor PK "ID unico de profesor"
         int id_persona FK, UK "Referencia 1 a 1 a PERSONA, NOT NULL"
         varchar codigo UK "Codigo institucional unico, max 30, NOT NULL"
         varchar profesion "Profesion del docente, max 120, NOT NULL"
-        varchar especialidad "Area de especialidad, max 120, NOT NULL"
-        timestamp creado_en "Fecha de creacion, DEFAULT CURRENT_TIMESTAMP"
-        timestamp actualizado_en "Ultima actualizacion, DEFAULT CURRENT_TIMESTAMP"
+        varchar especialidad "Especialidad del docente, max 120, NOT NULL"
+        timestamp creado_en "Fecha de creacion"
+        timestamp actualizado_en "Ultima actualizacion"
     }
 
     APRENDIZ {
-        serial id_aprendiz PK "Identificador unico de aprendiz"
+        serial id_aprendiz PK "ID unico de aprendiz"
         int id_persona FK, UK "Referencia 1 a 1 a PERSONA, NOT NULL"
-        varchar correo_electronico UK "Correo electronico, max 150, NOT NULL"
-        varchar telefono "Telefono de contacto, max 30, NULL"
-        timestamp creado_en "Fecha de creacion, DEFAULT CURRENT_TIMESTAMP"
-        timestamp actualizado_en "Ultima actualizacion, DEFAULT CURRENT_TIMESTAMP"
+        varchar correo_electronico UK "Correo de contacto, max 150, NOT NULL"
+        varchar telefono "Telefono opcional, max 30, NULL"
+        timestamp creado_en "Fecha de creacion"
+        timestamp actualizado_en "Ultima actualizacion"
     }
 
     MODALIDAD {
-        serial id_modalidad PK "Identificador unico de modalidad"
+        serial id_modalidad PK "ID unico de modalidad"
         varchar codigo UK "Codigo corto unico, max 30, NOT NULL"
-        varchar nombre UK "Nombre de la modalidad, max 100, NOT NULL"
-        text descripcion "Descripcion funcional, NOT NULL"
+        varchar nombre UK "Nombre de modalidad, max 100, NOT NULL"
+        text descripcion "Descripcion de la modalidad, NOT NULL"
         boolean activa "Indica si esta vigente, DEFAULT TRUE"
-        timestamp creado_en "Fecha de creacion, DEFAULT CURRENT_TIMESTAMP"
+        timestamp creado_en "Fecha de creacion"
     }
 
     CURSO {
-        serial id_curso PK "Identificador unico de curso"
+        serial id_curso PK "ID unico de curso"
         varchar codigo UK "Codigo unico de curso, max 30, NOT NULL"
         varchar nombre "Nombre del curso, max 150, NOT NULL"
         text descripcion "Descripcion del curso, NOT NULL"
-        int duracion_horas "Duracion en horas mayor que 0, NOT NULL"
+        int duracion_horas "Horas totales mayor que 0, NOT NULL"
         int id_modalidad FK "Modalidad obligatoria, NOT NULL"
         int id_profesor FK "Profesor asignado opcional, NULL"
-        timestamp creado_en "Fecha de creacion, DEFAULT CURRENT_TIMESTAMP"
-        timestamp actualizado_en "Ultima actualizacion, DEFAULT CURRENT_TIMESTAMP"
+        timestamp creado_en "Fecha de creacion"
+        timestamp actualizado_en "Ultima actualizacion"
     }
 
     INSCRIPCION {
-        serial id_inscripcion PK "Identificador unico de inscripcion"
+        serial id_inscripcion PK "ID unico de inscripcion"
         int id_aprendiz FK "Aprendiz inscrito, NOT NULL, UK compuesto"
         int id_curso FK "Curso matriculado, NOT NULL, UK compuesto"
-        date fecha_inscripcion "Fecha de inscripcion, DEFAULT CURRENT_DATE"
+        date fecha_inscripcion "Fecha de matricula, DEFAULT CURRENT_DATE"
         varchar estado "Activa, Finalizada o Cancelada, NOT NULL"
-        timestamp creado_en "Fecha de creacion, DEFAULT CURRENT_TIMESTAMP"
-        timestamp actualizado_en "Ultima actualizacion, DEFAULT CURRENT_TIMESTAMP"
+        timestamp creado_en "Fecha de creacion"
+        timestamp actualizado_en "Ultima actualizacion"
     }
 
     CALIFICACION {
-        serial id_calificacion PK "Identificador unico de calificacion"
+        serial id_calificacion PK "ID unico de calificacion"
         int id_inscripcion FK "Inscripcion evaluada, NOT NULL"
         varchar descripcion "Concepto de evaluacion, max 150, NOT NULL"
         numeric valor "NUMERIC(3,2), rango 0.00 a 5.00, NOT NULL"
-        timestamp fecha_registro "Fecha y hora de registro, DEFAULT CURRENT_TIMESTAMP"
-        timestamp actualizado_en "Ultima actualizacion, DEFAULT CURRENT_TIMESTAMP"
+        timestamp fecha_registro "Fecha y hora de registro"
+        timestamp actualizado_en "Ultima actualizacion"
     }
 
     PERSONA ||--o| PROFESOR : "puede tener perfil"
@@ -134,16 +113,11 @@ erDiagram
     INSCRIPCION ||--o{ CALIFICACION : "registra"
 ```
 
----
+## Cómo se mapea el código Python al MER
 
-## 4. Trazabilidad entre clases Python y entidades del MER
+Al pasar de memoria a base de datos hicimos cuatro ajustes claros sobre las clases originales:
 
-| Clase Python actual | Entidad(es) en el MER | Cambio estructural respecto al modelo en memoria |
-| :--- | :--- | :--- |
-| `Persona` | `PERSONA` | Se materializa como tabla independiente con `id_persona` (PK) y `documento` (UNIQUE) para evitar duplicidad entre roles. |
-| `Profesor` | `PROFESOR` (+ `PERSONA`) | Se enlaza `1:1` mediante `id_persona` (`UNIQUE`, `FK`) y adopta `id_profesor` como PK subrogada. |
-| `Aprendiz` | `APRENDIZ` (+ `PERSONA`) | Se enlaza `1:1` mediante `id_persona` (`UNIQUE`, `FK`) y descompone `datos_contacto` en `correo_electronico` y `telefono`. |
-| `ModalidadCurso` y subclases | `MODALIDAD` | Pasa de jerarquía de clases en código a tabla catálogo extensible (`Formación Titulada`, `Formación Complementaria`, etc.). |
-| `Curso` | `CURSO` | Sustituye referencias de objetos en RAM por claves foráneas `id_modalidad` (`NOT NULL`) e `id_profesor` (`NULL`). |
-| `Inscripcion` | `INSCRIPCION` | Reemplaza la clave de texto `"doc::codigo"` por `id_inscripcion` (PK) más restricción compuesta `UNIQUE (id_aprendiz, id_curso)`. |
-| `Calificacion` | `CALIFICACION` | Deja de vivir en una lista embebida y elimina los campos redundantes `codigo_curso` y `documento_aprendiz`, referenciando únicamente a `id_inscripcion` (FK). |
+1. `Persona` deja de ser solo una clase abstracta y pasa a tener su propia tabla para unificar `documento`, `nombre` y `edad` entre profesores y aprendices.
+2. En `Aprendiz` partimos `datos_contacto` en `correo_electronico` y `telefono`.
+3. `ModalidadCurso` y sus subclases pasan a la tabla catálogo `MODALIDAD`, mientras que `Curso` reemplaza las referencias a objetos en RAM por `id_modalidad` e `id_profesor`.
+4. `Calificacion` sale de la lista interna de `Inscripcion` para convertirse en tabla propia y deja de repetir `codigo_curso` y `documento_aprendiz`, conectándose solo con `id_inscripcion`.

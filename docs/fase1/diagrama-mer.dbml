@@ -1,99 +1,94 @@
 Project sistema_gestion_academica {
   database_type: 'PostgreSQL'
-  Note: '''
-    Modelo Entidad-Relacion y Relacional - Fase 1
-    Sistema de Gestion Academica (migracion de memoria a PostgreSQL y futura API REST).
-    Compatible con https://dbdiagram.io para exportacion en PNG/SVG.
-  '''
+  Note: 'Modelo Entidad-Relacion del Sistema de Gestion Academica (Fase 1 - PostgreSQL).'
 }
 
 Table persona {
-  id_persona integer [pk, increment, note: 'Clave primaria subrogada (SERIAL)']
-  documento varchar(30) [not null, unique, note: 'Numero de documento de identidad unico en el sistema']
-  nombre varchar(150) [not null, note: 'Nombre completo de la persona']
-  edad smallint [not null, note: 'Edad en anos; CHECK (edad BETWEEN 1 AND 120)']
-  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de creacion del registro']
-  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de ultima actualizacion']
+  id_persona integer [pk, increment, note: 'ID autoincremental de la persona']
+  documento varchar(30) [not null, unique, note: 'Documento de identidad unico']
+  nombre varchar(150) [not null, note: 'Nombre completo']
+  edad smallint [not null, note: 'Edad entre 1 y 120 anos']
+  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
 
-  Note: 'Supertipo que centraliza los datos personales comunes de profesores y aprendices.'
+  Note: 'Datos personales comunes de profesores y aprendices.'
 }
 
 Table profesor {
-  id_profesor integer [pk, increment, note: 'Clave primaria subrogada (SERIAL)']
-  id_persona integer [not null, unique, note: 'Clave foranea 1:1 hacia persona']
-  codigo varchar(30) [not null, unique, note: 'Codigo institucional unico del profesor (indice unico insensible a mayusculas)']
-  profesion varchar(120) [not null, note: 'Titulo o profesion del docente']
-  especialidad varchar(120) [not null, note: 'Area de especialidad academica o tecnica']
-  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de creacion']
-  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de ultima actualizacion']
+  id_profesor integer [pk, increment, note: 'ID autoincremental del profesor']
+  id_persona integer [not null, unique, note: 'Referencia 1 a 1 con persona']
+  codigo varchar(30) [not null, unique, note: 'Codigo institucional unico del profesor']
+  profesion varchar(120) [not null, note: 'Profesion del docente']
+  especialidad varchar(120) [not null, note: 'Area de especialidad']
+  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
 
-  Note: 'Especializacion 1:1 de persona para el rol docente.'
+  Note: 'Datos especificos del rol profesor.'
 }
 
 Table aprendiz {
-  id_aprendiz integer [pk, increment, note: 'Clave primaria subrogada (SERIAL)']
-  id_persona integer [not null, unique, note: 'Clave foranea 1:1 hacia persona']
-  correo_electronico varchar(150) [not null, unique, note: 'Correo electronico de contacto (atributo atomico en 1FN)']
-  telefono varchar(30) [null, note: 'Telefono de contacto opcional (atributo atomico en 1FN)']
-  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de creacion']
-  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de ultima actualizacion']
+  id_aprendiz integer [pk, increment, note: 'ID autoincremental del aprendiz']
+  id_persona integer [not null, unique, note: 'Referencia 1 a 1 con persona']
+  correo_electronico varchar(150) [not null, unique, note: 'Correo electronico de contacto']
+  telefono varchar(30) [null, note: 'Telefono de contacto opcional']
+  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
 
-  Note: 'Especializacion 1:1 de persona para el rol estudiante.'
+  Note: 'Datos especificos del rol aprendiz.'
 }
 
 Table modalidad {
-  id_modalidad integer [pk, increment, note: 'Clave primaria subrogada (SERIAL)']
-  codigo varchar(30) [not null, unique, note: 'Codigo unico de modalidad (ej. TITULADA, COMPLEMENTARIA)']
-  nombre varchar(100) [not null, unique, note: 'Nombre visible de la modalidad (ej. Formacion Titulada)']
-  descripcion text [not null, note: 'Descripcion detallada de la modalidad formativa']
-  activa boolean [not null, default: true, note: 'Indica si la modalidad esta habilitada para nuevos cursos']
-  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de creacion']
+  id_modalidad integer [pk, increment, note: 'ID autoincremental de la modalidad']
+  codigo varchar(30) [not null, unique, note: 'Codigo corto unico (ej. TITULADA, COMPLEMENTARIA)']
+  nombre varchar(100) [not null, unique, note: 'Nombre de la modalidad']
+  descripcion text [not null, note: 'Descripcion de la modalidad']
+  activa boolean [not null, default: true, note: 'Indica si sigue disponible para nuevos cursos']
+  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
 
-  Note: 'Catalogo extensible de modalidades de curso (preserva OCP en base de datos).'
+  Note: 'Catalogo de modalidades de curso.'
 }
 
 Table curso {
-  id_curso integer [pk, increment, note: 'Clave primaria subrogada (SERIAL)']
-  codigo varchar(30) [not null, unique, note: 'Codigo unico del curso (indice unico insensible a mayusculas)']
-  nombre varchar(150) [not null, note: 'Nombre del curso o programa academico']
-  descripcion text [not null, note: 'Descripcion del contenido y alcance del curso']
-  duracion_horas integer [not null, note: 'Duracion total en horas; CHECK (duracion_horas > 0)']
-  id_modalidad integer [not null, note: 'Clave foranea obligatoria hacia modalidad']
-  id_profesor integer [null, note: 'Clave foranea opcional hacia profesor asignado']
-  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de creacion']
-  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de ultima actualizacion']
+  id_curso integer [pk, increment, note: 'ID autoincremental del curso']
+  codigo varchar(30) [not null, unique, note: 'Codigo unico del curso']
+  nombre varchar(150) [not null, note: 'Nombre del curso']
+  descripcion text [not null, note: 'Descripcion del curso']
+  duracion_horas integer [not null, note: 'Duracion en horas (> 0)']
+  id_modalidad integer [not null, note: 'Modalidad obligatoria del curso']
+  id_profesor integer [null, note: 'Profesor asignado (opcional)']
+  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
 
-  Note: 'Cursos ofertados por la institucion.'
+  Note: 'Cursos ofertados en el sistema.'
 }
 
 Table inscripcion {
-  id_inscripcion integer [pk, increment, note: 'Clave primaria subrogada (SERIAL)']
-  id_aprendiz integer [not null, note: 'Clave foranea hacia aprendiz']
-  id_curso integer [not null, note: 'Clave foranea hacia curso']
-  fecha_inscripcion date [not null, default: `CURRENT_DATE`, note: 'Fecha formal de inscripcion']
-  estado varchar(20) [not null, default: 'Activa', note: "Estado de la inscripcion; CHECK (estado IN ('Activa', 'Finalizada', 'Cancelada'))"]
-  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de creacion']
-  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de ultima actualizacion']
+  id_inscripcion integer [pk, increment, note: 'ID autoincremental de la inscripcion']
+  id_aprendiz integer [not null, note: 'Aprendiz inscrito']
+  id_curso integer [not null, note: 'Curso en el que se inscribe']
+  fecha_inscripcion date [not null, default: `CURRENT_DATE`, note: 'Fecha de inscripcion']
+  estado varchar(20) [not null, default: 'Activa', note: "Valores permitidos: Activa, Finalizada, Cancelada"]
+  creado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
 
   indexes {
     (id_aprendiz, id_curso) [unique, name: 'uq_inscripcion_aprendiz_curso']
   }
 
-  Note: 'Entidad asociativa que resuelve la relacion N:M entre aprendiz y curso.'
+  Note: 'Tabla intermedia que resuelve la relacion N:M entre aprendiz y curso.'
 }
 
 Table calificacion {
-  id_calificacion integer [pk, increment, note: 'Clave primaria subrogada (SERIAL)']
-  id_inscripcion integer [not null, note: 'Clave foranea hacia inscripcion']
+  id_calificacion integer [pk, increment, note: 'ID autoincremental de la calificacion']
+  id_inscripcion integer [not null, note: 'Inscripcion a la que pertenece la nota']
   descripcion varchar(150) [not null, note: 'Concepto de la evaluacion (ej. Parcial 1, Taller 1)']
-  valor numeric(3,2) [not null, note: 'Calificacion numerica exacta; CHECK (valor >= 0.00 AND valor <= 5.00)']
-  fecha_registro timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de registro de la calificacion']
-  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Fecha y hora de ultima modificacion']
+  valor numeric(3,2) [not null, note: 'Nota entre 0.00 y 5.00']
+  fecha_registro timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  actualizado_en timestamp [not null, default: `CURRENT_TIMESTAMP`]
 
-  Note: 'Calificaciones individuales asociadas a una inscripcion (3 o mas definen estado academico).'
+  Note: 'Calificaciones individuales de cada inscripcion.'
 }
 
-// Relaciones e integridad referencial
 Ref fk_profesor_persona: profesor.id_persona - persona.id_persona [delete: restrict, update: cascade]
 Ref fk_aprendiz_persona: aprendiz.id_persona - persona.id_persona [delete: restrict, update: cascade]
 Ref fk_curso_modalidad: curso.id_modalidad > modalidad.id_modalidad [delete: restrict, update: cascade]

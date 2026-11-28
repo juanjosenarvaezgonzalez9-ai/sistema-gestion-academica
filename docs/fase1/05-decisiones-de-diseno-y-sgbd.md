@@ -1,75 +1,36 @@
-# 05. Selección del SGBD y Decisiones Clave de Diseño
+# 05. Elección del SGBD y decisiones de diseño
 
-## 1. Selección del Sistema Gestor de Base de Datos: PostgreSQL
+## Por qué elegimos PostgreSQL
 
-Para soportar la transición del Sistema de Gestión Académica desde persistencia en memoria hacia almacenamiento permanente y una futura **API REST en Python (sin frameworks automáticos)**, se selecciona **PostgreSQL** como gestor de base de datos relacional (SGBD).
+Para reemplazar el almacenamiento en memoria y preparar la futura API REST en Python (sin frameworks automáticos) optamos por **PostgreSQL**. Estas son las razones principales por las que nos parece la mejor opción para el proyecto:
 
-### 1.1. Justificación técnica
+- **Cumple bien el estándar SQL:** como vamos a escribir las consultas a mano dentro de nuestros repositorios (sin ORM), nos sirve un motor que maneje SQL estándar de forma clara y predecible, tanto para consultas simples como para `JOIN` y agregaciones de informes.
+- **Protege las reglas del negocio desde la base de datos:** PostgreSQL aplica de manera estricta las claves foráneas, las restricciones `UNIQUE`, `NOT NULL` y `CHECK`. Así, reglas como la edad válida (`1` a `120`), el rango de notas (`0.00` a `5.00`) o los estados permitidos en una inscripción quedan protegidas incluso si algo falla en el código.
+- **Maneja bien la concurrencia para la API REST:** cuando pasemos de consola a una API HTTP habrá varios profesores o administradores consultando reportes y subiendo notas al mismo tiempo. PostgreSQL trabaja con transacciones ACID y control de concurrencia (MVCC), de modo que las lecturas no bloquean las escrituras.
+- **Se integra directo con Python puro:** con `psycopg` o `psycopg2` podemos conectarnos sin frameworks pesados, usar consultas parametrizadas para evitar inyección SQL y enchufar los nuevos repositorios en `GestionAcademica` aprovechando las interfaces que ya tiene el proyecto.
+- **Es código abierto y fácil de correr en equipo con Docker:** no requiere licencias y podemos levantar exactamente la misma versión de PostgreSQL en el computador de cada integrante usando un contenedor Docker (por ejemplo con la imagen oficial `postgres:16-alpine`), evitando problemas de instalación local.
 
-| Criterio | Aporte de PostgreSQL al proyecto |
-| :--- | :--- |
-| **Cumplimiento estricto del estándar SQL** | PostgreSQL implementa rigurosamente ANSI/ISO SQL (CTEs, funciones de ventana, tipos precisos, restricciones declarativas), permitiendo escribir SQL limpio, portable y mantenible directamente desde repositorios manuales sin depender de un ORM. |
-| **Integridad referencial y restricciones `CHECK`** | Aplica de forma estricta `FOREIGN KEY`, `UNIQUE`, `NOT NULL` y `CHECK` complejos (por ejemplo, `edad BETWEEN 1 AND 120`, `valor >= 0.00 AND valor <= 5.00`, `btrim(nombre) <> ''`, estados permitidos en `inscripcion`), protegiendo las reglas de negocio incluso ante accesos concurrentes o externos a la aplicación. |
-| **Índices únicos funcionales y precisión numérica** | Permite crear índices como `CREATE UNIQUE INDEX ... ON curso (LOWER(codigo))` para replicar exactamente la lógica `.casefold()` del código Python actual, y ofrece el tipo `NUMERIC(3,2)` con aritmética decimal exacta para calificaciones y promedios. |
-| **Concurrencia real para futura API REST (MVCC)** | Su arquitectura *Multi-Version Concurrency Control* (MVCC) garantiza transacciones ACID completas sin bloquear lecturas por escrituras, algo esencial cuando múltiples profesores y administradores consulten informes y registren calificaciones simultáneamente vía HTTP. |
-| **Integración madura con Python puro** | Los controladores oficiales `psycopg` (v3) y `psycopg2` se integran limpiamente con Python estándar, consultas parametrizadas (prevención nativa de inyección SQL), *connection pooling* y el patrón `IRepositorio` ya existente en el proyecto (preservando DIP). |
-| **Código abierto y despliegue uniforme con Docker** | Es software libre con licencia permisiva (sin costos de licenciamiento), ampliamente utilizado en producción y sumamente sencillo de replicar en cualquier entorno de desarrollo mediante una imagen oficial de Docker (ej. `postgres:16-alpine`), evitando diferencias de configuración entre integrantes del equipo. |
+También consideramos **SQLite** y **MySQL**. Descartamos SQLite porque está pensado para uso local de un solo archivo y se queda corto cuando varios usuarios escriben a la vez en una API REST. Frente a MySQL, preferimos PostgreSQL por ser más estricto con los tipos de datos, las restricciones `CHECK` y el manejo de SQL estándar.
 
-### 1.2. Breve comparativa frente a alternativas evaluadas
+## Decisiones clave de diseño
 
-- **SQLite:** excelente para prototipos locales monousuario, pero presenta limitaciones de concurrencia de escritura bajo múltiples peticiones HTTP simultáneas, tipado dinámico débil por defecto y carencia de servidor cliente/servidor independiente para arquitectura de API REST.
-- **MySQL / MariaDB:** opción sólida, pero históricamente menos estricta que PostgreSQL en validaciones SQL por defecto, manejo transaccional de DDL y expresiones avanzadas de índices/restricciones. PostgreSQL ofrece mayor rigor técnico y mejor alineación con arquitectura backend moderna en Python.
+### 1. Herencia de `Persona` a `Profesor` y `Aprendiz` con relación 1:1
 
----
+En Python `Profesor` y `Aprendiz` heredan de `Persona`. Para llevar esto a tablas evaluamos tres opciones: meter todo en una sola tabla `persona` con muchos campos en nulo, crear solo `profesor` y `aprendiz` repitiendo los datos personales, o crear `persona` como tabla base conectada 1 a 1 con `profesor` y `aprendiz`.
 
-## 2. Decisiones clave de diseño de la base de datos
+Nos quedamos con la tercera opción (`persona` + relación `1:1` con `profesor` y `aprendiz` usando `id_persona UNIQUE NOT NULL`). Así evitamos llenar tablas de `NULL`, no repetimos `documento`, `nombre` ni `edad`, y además resolvemos un hueco del sistema actual: ahora una persona puede existir una sola vez en `persona` e incluso tener ambos perfiles si alguna vez un profesor toma un curso como aprendiz.
 
-### Decisión 1: Herencia `Persona` -> `Profesor` / `Aprendiz` mediante relación `1:1` (*Class Table Inheritance*)
+### 2. Estados de `inscripcion` con `VARCHAR(20)` y `CHECK`
 
-**Contexto:** En Python existe una jerarquía de herencia real: `Persona(ABC)` es la clase base de `Profesor` y `Aprendiz`. En el esquema relacional existen tres patrones clásicos para mapear herencia:
+En `modelos/inscripcion.py` los estados válidos son solo tres: `'Activa'`, `'Finalizada'` y `'Cancelada'`. En lugar de crear una tabla catálogo extra o un tipo `ENUM` de PostgreSQL (que suele ser incómodo de modificar en migraciones futuras), optamos por una columna `VARCHAR(20)` con `DEFAULT 'Activa'` y una restricción `CHECK`. Es sencillo de leer, evita un `JOIN` innecesario y se puede ampliar fácilmente con un `ALTER TABLE` si algún día aparece otro estado.
 
-| Estrategia | Descripción | Evaluación para este proyecto |
-| :--- | :--- | :--- |
-| **Single Table Inheritance** (una tabla `persona` con columnas de ambos roles) | Todas las columnas (`codigo`, `profesion`, `especialidad`, `correo_electronico`, `telefono`) en una sola tabla con una columna `tipo`. | **Descartada:** obliga a permitir `NULL` en casi todos los campos específicos del rol, dificulta restricciones `NOT NULL` reales en BD y complica el caso en que una misma persona cumpla ambos roles. |
-| **Concrete Table Inheritance** (solo `profesor` y `aprendiz`, sin `persona`) | Repite `documento`, `nombre` y `edad` en cada tabla. | **Descartada:** replica exactamente la brecha del sistema en memoria actual —duplica datos personales, rompe 3FN y permite documentos duplicados con información contradictoria entre profesor y aprendiz. |
-| **Class Table Inheritance / Table-per-Type (ELEGIDA)** | Tabla supertipo `persona` + tablas especializadas `profesor` y `aprendiz` vinculadas mediante `id_persona` (`FK`, `UNIQUE`, `NOT NULL`). | **Seleccionada:** preserva 3FN, impide duplicar `documento`/`nombre`/`edad`, permite `NOT NULL` estrictos en cada rol, soporta que una persona tenga ambos roles sin redundancia y refleja directamente la jerarquía POO del dominio. |
+### 3. Promedios y rendimiento académico calculados, no guardados
 
-**Nota sobre claves primarias en `profesor` y `aprendiz`:** Se eligió una PK subrogada propia (`id_profesor`, `id_aprendiz`) combinada con `id_persona UNIQUE NOT NULL FK` en lugar de usar `id_persona` como PK compartida. Esto garantiza un patrón uniforme en todas las tablas, desacopla los identificadores de recurso en la futura API REST (`/profesores/{id_profesor}` y `/aprendices/{id_aprendiz}`) y mantiene estrictamente la cardinalidad `1 : 0..1` gracias a la restricción `UNIQUE (id_persona)`.
+Aunque los usuarios consultan todo el tiempo el promedio, si cumple el mínimo de 3 notas y si el aprendiz quedó `Pendiente`, `Aprobado` o `Reprobado`, decidimos **no guardar** esos campos en la tabla `inscripcion`.
 
----
+La razón es práctica: si se agrega, edita o borra una calificación, tener promedios guardados obliga a mantenerlos sincronizados a mano y cualquier descuido deja datos desactualizados. Calculándolos sobre la marcha con SQL o desde `EvaluadorAcademico` siempre obtenemos el resultado real y, si más adelante cambia la nota mínima de aprobación de `3.0` a otro valor, no hay que rehacer registros históricos.
 
-### Decisión 2: Manejo de estados en `inscripcion` mediante `VARCHAR(20)` + `CHECK`
-
-**Contexto:** En `modelos/inscripcion.py`, el atributo `estado` admite exactamente tres valores: `("Activa", "Finalizada", "Cancelada")`.
-
-**Alternativas consideradas:**
-1. Tipo `ENUM` nativo de PostgreSQL (`CREATE TYPE estado_inscripcion AS ENUM (...)`).
-2. Tabla catálogo `estado_inscripcion`.
-3. Columna `VARCHAR(20) NOT NULL DEFAULT 'Activa'` con restricción `CHECK (estado IN ('Activa', 'Finalizada', 'Cancelada'))`.
-
-**Decisión:** Se adopta la **opción 3 (`VARCHAR(20)` + `CHECK`)**.
-
-**Justificación:**
-- Los estados administrativos de una inscripción son un conjunto pequeño, estable y conocido de dominio.
-- Evita la rigidez operacional de los `ENUM` de PostgreSQL (que no permiten eliminar o renombrar valores fácilmente en migraciones sin recrear tipos) y evita un `JOIN` adicional innecesario en cada consulta de matrícula.
-- Si en el futuro se agrega un estado adicional (ej. `'Suspendida'`), basta actualizar la restricción `CHECK` mediante un `ALTER TABLE` sencillo y atómico.
-
----
-
-### Decisión 3: Rendimiento académico y promedios calculados dinámicamente (no almacenados)
-
-**Contexto:** El sistema calcula para cada inscripción:
-- Cantidad de calificaciones registradas (`COUNT`).
-- Promedio redondeado a 2 decimales (`ROUND(AVG(valor), 2)`).
-- Cumplimiento del mínimo de 3 notas (`COUNT >= 3`).
-- Estado académico (`'Pendiente'` si `< 3`, `'Aprobado'` si promedio `>= 3.00`, `'Reprobado'` si `< 3.00`).
-
-**Decisión:** **No se almacenan** las columnas `promedio`, `cantidad_calificaciones` ni `estado_academico` en la tabla `inscripcion`.
-
-**Justificación:**
-- Son datos derivados que violarían el principio de fuente única de verdad y abrirían la puerta a anomalías de actualización cada vez que un profesor registre, modifique o elimine una nota.
-- El cálculo dinámico mantiene alineada la arquitectura con `EvaluadorAcademico` (`IEvaluador`), respetando SRP y OCP (si mañana cambia la nota mínima de aprobación de `3.0` a `3.5` o el mínimo de notas de `3` a `4`, no hay datos históricos corruptos que recalcular en disco).
-- En PostgreSQL, este cálculo es extremadamente rápido sobre el índice `idx_calificacion_id_inscripcion` y puede exponerse fácilmente como consulta o vista SQL (`VIEW`), por ejemplo:
+Por ejemplo, en PostgreSQL el rendimiento por inscripción se obtiene directo con esta consulta:
 
 ```sql
 SELECT
@@ -93,43 +54,20 @@ LEFT JOIN calificacion cal ON cal.id_inscripcion = i.id_inscripcion
 GROUP BY i.id_inscripcion, p.documento, p.nombre, c.codigo;
 ```
 
----
+### 4. IDs propios (`SERIAL`) junto a claves naturales `UNIQUE`
 
-### Decisión 4: Claves primarias subrogadas (`SERIAL`) + restricciones `UNIQUE` sobre claves naturales
+En memoria el sistema usa `documento`, `codigo` y `"doc::codigo"` como claves. En PostgreSQL preferimos usar IDs numéricos autoincrementales (`id_persona`, `id_profesor`, `id_aprendiz`, `id_curso`, `id_inscripcion`, `id_calificacion`) y mantener las restricciones `UNIQUE` sobre `documento`, `codigo`, `correo_electronico` y `(id_aprendiz, id_curso)`.
 
-**Contexto:** En la versión en memoria, las entidades se indexan por cadenas de negocio (`documento`, `codigo`, `"doc::codigo"`).
+Esto nos da tres ventajas: si hay que corregir un documento o código mal escrito no hace falta actualizar claves foráneas en cascada, las uniones por enteros son más livianas y en la futura API REST las rutas quedan limpias (por ejemplo `/inscripciones/5/calificaciones/12` en vez de usar índices de lista o textos con `::`).
 
-**Decisión:** Todas las tablas utilizan claves primarias subrogadas enteras (`SERIAL`), conservando restricciones `UNIQUE` sobre las claves naturales (`persona.documento`, `profesor.codigo`, `curso.codigo`, `modalidad.codigo`, `aprendiz.correo_electronico` y el par `(id_aprendiz, id_curso)` en `inscripcion`).
+### 5. `NUMERIC(3,2)` para calificaciones y tabla catálogo `modalidad`
 
-**Justificación:**
-- Las claves naturales pueden corregirse por errores de digitación (ej. corrección de un documento o recodificación de un curso) sin tener que propagar actualizaciones masivas en tablas relacionadas.
-- Las claves foráneas enteras (`INTEGER`, 4 bytes) son más compactas y rápidas de indexar y unir (`JOIN`) que cadenas `VARCHAR` compuestas.
-- En la futura API REST, los identificadores numéricos limpios evitan problemas de codificación URL con caracteres especiales (como `::`, espacios o tildes) y dotan a `calificacion` de una identidad estable (`id_calificacion`), eliminando la fragilidad del índice posicional actual.
+Para `calificacion.valor` elegimos `NUMERIC(3,2)` en vez de `FLOAT` o `DOUBLE PRECISION`, porque el tipo numérico decimal evita pequeños errores de redondeo al comparar notas exactas como `2.99` frente a `3.00`.
 
----
+Por su parte, llevar `modalidad` a una tabla catálogo mantiene en base de datos el mismo principio Abierto/Cerrado (OCP) que ya tiene el proyecto en Python: si mañana necesitamos `"Formación Dual"` o `"Formación Virtual"`, solo insertamos una fila en `modalidad` sin modificar la tabla `curso`. Además, la columna `activa` permite deshabilitar una modalidad vieja sin borrar los cursos que ya la usaban.
 
-### Decisión 5: Catálogo `modalidad` en base de datos para sostener OCP
+### 6. Compatibilidad con `edad` y proyección hacia la API REST
 
-**Contexto:** En Python, `ModalidadCurso` aplica el principio Abierto/Cerrado (OCP), permitiendo agregar `ModalidadDualPrueba` sin modificar `Curso`.
+El programa actual pide la `edad` como entero (`1` a `120`) y no la fecha de nacimiento. Decidimos conservar `edad` en `persona` para no romper la compatibilidad con el aplicativo actual durante la migración a PostgreSQL, aunque dejamos claro que en una versión posterior conviene reemplazarla por `fecha_nacimiento` para que no se desactualice cada año.
 
-**Decisión:** Modelar `modalidad` como tabla catálogo con `codigo`, `nombre`, `descripcion` y `activa`, en lugar de codificar modalidades como un `CHECK` fijo dentro de `curso`.
-
-**Justificación:** Agregar nuevas modalidades (Formación Dual, Virtual, Seminario, etc.) se realiza mediante un `INSERT` de datos, sin alterar la estructura de la tabla `curso` ni desplegar migraciones destructivas. Además, la bandera `activa` permite retirar modalidades obsoletas sin romper el historial de cursos ya dictados.
-
----
-
-### Decisión 6: Precisión exacta con `NUMERIC(3,2)` y paridad `.casefold()`
-
-- **`NUMERIC(3,2)` en `calificacion.valor`:** evita errores de precisión inherentes al estándar binario IEEE 754 (`float`) cuando se evalúan umbrales exactos como `2.99` frente a `3.00`, garantizando exactitud decimal en promedios y auditorías.
-- **Índices únicos funcionales `LOWER(codigo)`:** en `GestionAcademica`, los códigos `CUR-01` y `cur-01` (o `PROF-01` y `prof-01`) se consideran duplicados mediante `.casefold()`. Crear `UNIQUE INDEX` sobre `LOWER(codigo)` traslada esa garantía directamente a PostgreSQL, protegiendo la unicidad incluso bajo inserciones concurrentes.
-
----
-
-### Decisión 7: Integridad referencial diferenciada y conservación temporal de `edad`
-
-- **Políticas `ON DELETE` alineadas con la sensibilidad del dato:**
-  - `RESTRICT` en `persona`, `modalidad`, `aprendiz` y `curso` (hacia `inscripcion`) para evitar borrados en cascada accidentales que destruyan historial académico.
-  - `SET NULL` únicamente en `curso.id_profesor`, reflejando que un curso puede quedar temporalmente `"Sin asignar"`.
-  - `CASCADE` únicamente en `calificacion.id_inscripcion`, reflejando que las calificaciones son parte indivisible de una inscripción específica.
-- **Compatibilidad de `persona.edad`:** el aplicativo actual solicita `edad` (entero `1..120`) y no fecha de nacimiento. Para mantener compatibilidad total durante la migración de persistencia (Fase 2), se conserva `edad SMALLINT CHECK (edad BETWEEN 1 AND 120)`. Como mejora evolutiva posterior se recomienda incorporar `fecha_nacimiento DATE` (calculando la edad dinámicamente) para evitar el envejecimiento estático del dato con el paso de los años.
-- **Evolución hacia autenticación en la API REST:** la arquitectura actual valida el Portal del Profesor únicamente con el documento. Cuando se construya la API REST, el esquema podrá extenderse de forma no invasiva añadiendo una tabla `cuenta_usuario` vinculada `1:1` a `persona` (con hash de contraseña y estado de cuenta), manteniendo intactas las 7 tablas del dominio académico diseñadas en esta fase.
+De forma parecida, el Portal del Profesor hoy solo valida el documento sin contraseña. Cuando implementemos la API REST podremos agregar una tabla de cuentas/credenciales conectada 1 a 1 con `persona` sin tener que rediseñar ninguna de estas 7 tablas.
