@@ -9,13 +9,16 @@ __pycache__/
 venv/
 env/
 
+# Variables de entorno y archivos locales
+.env
+*.sqlite3
+staticfiles/
+
 # Caches de pruebas y linters
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 
-# Editores y agentes
+# Editores
 .vscode/
 .idea/
-.agent/
-.gemini/

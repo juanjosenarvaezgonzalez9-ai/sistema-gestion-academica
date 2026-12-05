@@ -1,8 +1,6 @@
 # Sistema de Gestión Académica
 
-Aplicación de consola hecha en Python puro (sin frameworks ni librerías externas) para administrar profesores, aprendices, cursos, inscripciones y calificaciones. Los datos se guardan temporalmente en memoria mientras el programa está en ejecución.
-
-El proyecto se estructuró aplicando los 4 pilares de la Programación Orientada a Objetos, los 5 principios SOLID y un flujo de trabajo basado en Git Flow.
+Proyecto en Python para administrar profesores, aprendices, modalidades, cursos, inscripciones, calificaciones e informes de rendimiento académico. Empezó como aplicación de consola en memoria (aplicando los 4 pilares de POO y los 5 principios SOLID) y ahora cuenta con el diseño de base de datos en PostgreSQL y su API REST hecha con Django y Django REST Framework.
 
 ## Qué permite hacer
 
@@ -19,8 +17,20 @@ El proyecto se estructuró aplicando los 4 pilares de la Programación Orientada
 
 ```text
 sistema-gestion-academica/
-├── main.py
-├── README.md
+├── api/
+│   ├── management/commands/cargar_datos_prueba.py
+│   ├── migrations/
+│   ├── admin.py
+│   ├── models.py
+│   ├── serializers.py
+│   ├── services.py
+│   ├── tests.py
+│   ├── urls.py
+│   └── views.py
+├── config/
+│   ├── settings.py
+│   ├── urls.py
+│   └── wsgi.py
 ├── docs/
 │   └── fase1/
 │       ├── 01-analisis-sistema-actual.md
@@ -29,6 +39,8 @@ sistema-gestion-academica/
 │       ├── 04-normalizacion.md
 │       ├── 05-decisiones-de-diseno-y-sgbd.md
 │       └── diagrama-mer.dbml
+├── infraestructura/
+│   └── repositorio_memoria.py
 ├── interfaces/
 │   ├── repositorios.py
 │   ├── evaluacion.py
@@ -41,14 +53,17 @@ sistema-gestion-academica/
 │   ├── curso.py
 │   ├── inscripcion.py
 │   └── calificacion.py
-├── infraestructura/
-│   └── repositorio_memoria.py
 ├── servicios/
 │   ├── gestion_academica.py
 │   ├── evaluador_academico.py
 │   └── generador_informes.py
-└── tests/
-    └── test_sistema_academico.py
+├── tests/
+│   └── test_sistema_academico.py
+├── .env.example
+├── main.py
+├── manage.py
+├── requirements.txt
+└── README.md
 ```
 
 ## Cómo ejecutarlo
@@ -61,10 +76,72 @@ python main.py
 
 Si quieres probar rápidamente las opciones del menú, usa la opción `8. Cargar datos de prueba`. Esto crea dos profesores (`1001` y `1002`), tres aprendices (`2001`, `2002` y `2003`), tres cursos (`CUR-01`, `CUR-02` y `CUR-03`), sus inscripciones y varias notas de ejemplo.
 
-Para correr las pruebas unitarias:
+Para correr las pruebas unitarias del aplicativo de consola:
 
 ```bash
 python -m unittest discover -s tests -v
+```
+
+## Cómo correr la API REST (Django + PostgreSQL)
+
+1. Crea el entorno virtual e instala las dependencias:
+
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+2. Crea tu `.env` a partir de `.env.example` y pon tus credenciales de PostgreSQL:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+3. Levanta PostgreSQL en Docker:
+
+```powershell
+docker run -d `
+  --name postgres_gestion_academica `
+  --env-file .env `
+  -p 5432:5432 `
+  -v postgres_gestion_academica_data:/var/lib/postgresql/data `
+  postgres:16
+```
+
+Si ya tienes otro PostgreSQL usando el puerto `5432`, cámbialo a `-p 5433:5432` y pon `DB_PORT=5433` en `.env`.
+
+4. Corre las migraciones, carga los datos de prueba e inicia el servidor:
+
+```powershell
+python manage.py migrate
+python manage.py cargar_datos_prueba
+python manage.py runserver
+```
+
+Una vez arriba, puedes abrir:
+
+- `http://127.0.0.1:8000/api/health/` (estado de la API)
+- `http://127.0.0.1:8000/api/docs/` (Swagger UI)
+- `http://127.0.0.1:8000/api/redoc/` (ReDoc)
+- `http://127.0.0.1:8000/admin/` (panel de administración)
+
+### Endpoints principales
+
+| Módulo | Rutas |
+| :--- | :--- |
+| Personas | `GET /api/personas/`, `GET /api/personas/{id}/` |
+| Profesores | `/api/profesores/`, `GET /api/profesores/{id}/cursos/`, `GET /api/profesores/{id}/informe/` |
+| Aprendices | `/api/aprendices/`, `GET /api/aprendices/{id}/cursos/`, `GET /api/aprendices/{id}/informe/` |
+| Modalidades | `/api/modalidades/` |
+| Cursos | `/api/cursos/`, `POST /api/cursos/{id}/asignar-profesor/`, `GET /api/cursos/{id}/aprendices/`, `GET /api/cursos/{id}/informe/` |
+| Inscripciones | `/api/inscripciones/`, `PATCH /api/inscripciones/{id}/estado/`, `GET /api/inscripciones/{id}/rendimiento/`, `GET /api/inscripciones/{id}/calificaciones/` |
+| Calificaciones | `/api/calificaciones/` (filtro opcional `?inscripcion={id}`) |
+
+Para correr las pruebas de la API:
+
+```powershell
+python manage.py test api -v 2
 ```
 
 ## POO en el proyecto
